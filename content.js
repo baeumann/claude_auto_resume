@@ -20,10 +20,12 @@
 
   let lastScheduled = null;
 
+  // ---- banner detection ----------------------------------------------------
+
   function looksLikeBanner(text) {
     if (!text) return false;
     const lower = text.toLowerCase();
-    if (!KEYWORDS.some(k => lower.includes(k))) return false;
+    if (!KEYWORDS.some((k) => lower.includes(k))) return false;
     return /\d{1,2}:\d{2}/.test(text);
   }
 
@@ -44,6 +46,8 @@
     return null;
   }
 
+  // ---- time parsing --------------------------------------------------------
+
   function parseResetTime(text) {
     const lower = text.toLowerCase();
     const now = new Date();
@@ -52,6 +56,7 @@
 
     const hour = parseInt(tm[1], 10);
     const minute = parseInt(tm[2], 10);
+
     let ampm = null;
     if (tm[3] === "am" || tm[3] === "pm") ampm = tm[3];
     else {
@@ -93,13 +98,9 @@
       if (ampm === "pm" && h !== 12) h += 12;
       if (ampm === "am" && h === 12) h = 0;
       hours = [h];
-    } else if (hour >= 13 || hour === 0) {
-      hours = [hour];
-    } else if (hour === 12) {
-      hours = [0, 12];
-    } else {
-      hours = [hour, hour + 12];
-    }
+    } else if (hour >= 13 || hour === 0) hours = [hour];
+    else if (hour === 12) hours = [0, 12];
+    else hours = [hour, hour + 12];
 
     const candidates = [];
     for (const base of bases) {
@@ -114,6 +115,8 @@
     return candidates[0];
   }
 
+  // ---- watcher -------------------------------------------------------------
+
   function check() {
     const banner = findBanner();
     if (!banner) return;
@@ -121,32 +124,80 @@
     if (resetTimeMs === lastScheduled) return;
     lastScheduled = resetTimeMs;
     console.log(`${TAG} Reset at ${new Date(resetTimeMs).toLocaleString()}`);
-    chrome.runtime.sendMessage({ type: "SCHEDULE_RESUME", resetTimeMs });
+    chrome.runtime.sendMessage({
+      type: "SCHEDULE_RESUME",
+      resetTimeMs,
+      sourceText: banner.slice(0, 200),
+    });
   }
 
   setInterval(check, 3000);
   check();
+
+  // ---- injection -----------------------------------------------------------
 
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === "RESUME_NOW") inject();
   });
 
   async function inject() {
-    const { continuationText } = await chrome.storage.local.get({ continuationText: "continue" });
-    const input = document.querySelector('div.ProseMirror[contenteditable="true"], div[contenteditable="true"][role="textbox"], [contenteditable="true"]');
-    const btn = document.querySelector('button[aria-label="Send Message"], button[aria-label="Send message"], button[data-testid="send-button"], button[type="submit"]');
+    const input = findChatInput();
+    const btn = findSendButton();
     if (!input || !btn) {
       console.warn(`${TAG} input or button not found`);
       return;
     }
-    input.focus();
+
+    const existing = getInputText(input).trim();
+    if (existing) {
+      // User already has text in the box — send it untouched.
+      console.log(`${TAG} Input already contains text; sending as-is.`);
+    } else {
+      // Empty input — inject the configured continuation message.
+      const lang = (navigator.language || "en").toLowerCase();
+      const defaultText = lang.startsWith("de") ? "weiter" : "continue";
+      const { continuationText } = await chrome.storage.local.get({
+        continuationText: defaultText,
+      });
+      setInputText(input, continuationText);
+      console.log(`${TAG} Injected: "${continuationText}"`);
+    }
+
+    setTimeout(() => {
+      btn.click();
+      console.log(`${TAG} Clicked send.`);
+    }, 150);
+  }
+
+  function getInputText(element) {
+    return element.textContent || "";
+  }
+
+  function findChatInput() {
+    return document.querySelector(
+      'div.ProseMirror[contenteditable="true"], ' +
+      'div[contenteditable="true"][role="textbox"], ' +
+      '[contenteditable="true"]'
+    );
+  }
+
+  function findSendButton() {
+    return document.querySelector(
+      'button[aria-label="Send Message"], ' +
+      'button[aria-label="Send message"], ' +
+      'button[data-testid="send-button"], ' +
+      'button[type="submit"]'
+    );
+  }
+
+  function setInputText(element, text) {
+    element.focus();
     const range = document.createRange();
-    range.selectNodeContents(input);
+    range.selectNodeContents(element);
     const sel = window.getSelection();
     sel.removeAllRanges();
     sel.addRange(range);
     document.execCommand("delete", false, null);
-    document.execCommand("insertText", false, continuationText);
-    setTimeout(() => { btn.click(); console.log(`${TAG} Sent: "${continuationText}"`); }, 150);
+    document.execCommand("insertText", false, text);
   }
 })();
