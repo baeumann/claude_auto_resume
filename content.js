@@ -8,13 +8,10 @@
     "kostenlosen nachrichten", "kostenlose nachrichten", "nachrichtenlimit",
     "limit erreicht", "aufgebraucht", "zurückgesetzt", "verbraucht", "erschöpft",
   ];
-
-  // Text that belongs to the "Upgrade to Pro" overlay, not a limit banner.
   const UPGRADE_MARKERS = [
     "upgrade", "claude pro", "pro plan", "subscribe", "premium",
     "jetzt upgraden", "abo", "kaufen", "unbegrenzt", "unlimited",
   ];
-
   const MONTHS = {
     january: 0, jan: 0, february: 1, feb: 1, march: 2, mar: 2,
     april: 3, apr: 3, may: 4, june: 5, jun: 5, july: 6, jul: 6,
@@ -26,14 +23,10 @@
 
   let lastScheduled = null;
 
-  function isUpgradeText(lower) {
-    return UPGRADE_MARKERS.some((m) => lower.includes(m));
-  }
-
   function looksLikeBanner(text) {
     if (!text) return false;
     const lower = text.toLowerCase();
-    if (isUpgradeText(lower)) return false; // ignore Pro/upgrade overlay
+    if (UPGRADE_MARKERS.some((m) => lower.includes(m))) return false;
     if (!KEYWORDS.some((k) => lower.includes(k))) return false;
     return /\d{1,2}:\d{2}/.test(text);
   }
@@ -60,17 +53,14 @@
     const now = new Date();
     const tm = lower.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm|uhr)?/);
     if (!tm) return now.getTime() + 5 * 60 * 1000;
-
     const hour = parseInt(tm[1], 10);
     const minute = parseInt(tm[2], 10);
-
     let ampm = null;
     if (tm[3] === "am" || tm[3] === "pm") ampm = tm[3];
     else {
       const s = lower.match(/\b(am|pm)\b/);
       if (s) ampm = s[1];
     }
-
     let dayOffset = 0;
     if (/\b(tomorrow|morgen)\b/.test(lower) && !/\bübermorgen\b/.test(lower)) dayOffset = 1;
     else if (/\bübermorgen\b/.test(lower)) dayOffset = 2;
@@ -94,9 +84,7 @@
     else hours = [hour, hour + 12];
 
     const candidates = [];
-
     if (month !== null && day !== null) {
-      // Specific date: try this year, and next year only if truly past.
       for (let y = now.getFullYear(); y <= now.getFullYear() + 1; y++) {
         for (const h of hours) {
           const c = new Date(y, month, day, h, minute, 0, 0);
@@ -120,7 +108,6 @@
         }
       }
     }
-
     if (!candidates.length) return now.getTime() + 5 * 60 * 1000;
     candidates.sort((a, b) => a - b);
     return candidates[0];
@@ -154,7 +141,6 @@
       console.warn(`${TAG} input or button not found`);
       return;
     }
-
     const existing = (input.textContent || "").trim();
     if (!existing) {
       const lang = (navigator.language || "en").toLowerCase();
@@ -167,11 +153,7 @@
     } else {
       console.log(`${TAG} Input already has text; sending as-is.`);
     }
-
-    setTimeout(() => {
-      btn.click();
-      console.log(`${TAG} Clicked send.`);
-    }, 150);
+    setTimeout(() => { btn.click(); console.log(`${TAG} Clicked send.`); }, 150);
   }
 
   function findChatInput() {
@@ -181,7 +163,6 @@
       '[contenteditable="true"]'
     );
   }
-
   function findSendButton() {
     return document.querySelector(
       'button[aria-label="Send Message"], ' +
@@ -190,7 +171,6 @@
       'button[type="submit"]'
     );
   }
-
   function setInputText(element, text) {
     element.focus();
     const range = document.createRange();
