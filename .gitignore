@@ -9,3 +9,4 @@ dist/
 *.pem
 *.log
 deepseek_python_20261222_0e373d.py
+/extension

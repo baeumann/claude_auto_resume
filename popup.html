@@ -1,40 +1,30 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <meta charset="utf-8" />
-  <style>
-    body { font-family: system-ui, sans-serif; width: 300px; padding: 12px; margin: 0; }
-    h3 { margin: 0 0 12px; font-size: 14px; }
-    .section { margin-top: 12px; }
-    .label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
-    #active-status { font-size: 13px; padding: 10px; background: #f5f5f5; border-radius: 4px; line-height: 1.5; }
-    #active-status.scheduled { background: #e3f2fd; color: #1565c0; }
-    #active-status.far { background: #fff3e0; color: #e65100; }
-    #active-status.sent { background: #e8f5e9; color: #2e7d32; }
-    #cancel-btn { display: none; margin-top: 6px; padding: 4px 10px; font-size: 11px; }
-    label { display: block; font-size: 12px; color: #555; margin-bottom: 4px; }
-    input { width: 100%; padding: 6px; box-sizing: border-box; }
-    button { margin-top: 8px; padding: 6px 12px; cursor: pointer; }
-    #save-btn { width: 100%; padding: 8px; }
-    #save-status { margin-top: 6px; font-size: 11px; color: #666; min-height: 14px; }
-    .warn { font-size: 11px; margin-top: 6px; color: #e65100; }
-  </style>
+<meta charset="utf-8">
+<style>
+  body { font-family: system-ui, sans-serif; width: 300px; padding: 12px; margin: 0; }
+  h3 { margin: 0 0 10px; font-size: 14px; }
+  .box { padding: 10px; border-radius: 6px; background: #f5f5f5; font-size: 13px; line-height: 1.5; }
+  .box.active { background: #e3f2fd; color: #1565c0; }
+  .box.done { background: #e8f5e9; color: #2e7d32; }
+  .label { font-size: 11px; color: #888; text-transform: uppercase; margin: 12px 0 4px; }
+  input { width: 100%; padding: 6px; box-sizing: border-box; margin-bottom: 6px; }
+  button { padding: 6px 10px; cursor: pointer; margin-right: 6px; margin-top: 6px; }
+  #src { font-size: 11px; color: #666; margin-top: 6px; word-break: break-word; }
+</style>
 </head>
 <body>
-  <h3 id="title">Claude Auto-Resume</h3>
+  <h3>Claude Auto-Resume</h3>
+  <div id="status" class="box">Lade…</div>
+  <div id="src"></div>
 
-  <div class="section">
-    <div class="label" id="status-label">Active tab</div>
-    <div id="active-status">Checking...</div>
-    <button id="cancel-btn">Cancel schedule</button>
-  </div>
-
-  <div class="section">
-    <label for="continuation" id="label-continuation">Continuation message</label>
-    <input id="continuation" type="text" />
-    <button id="save-btn">Save</button>
-    <div id="save-status"></div>
-  </div>
+  <div class="label" id="lbl-cfg">Fortsetzungsnachricht (nur wenn Eingabe leer)</div>
+  <input id="continuation" type="text" placeholder="weiter / continue">
+  <button id="save">Speichern</button>
+  <button id="cancel">Abbrechen</button>
+  <button id="trigger">Jetzt senden</button>
+  <div id="msg" style="font-size:11px;color:#666;margin-top:6px;"></div>
 
   <script src="popup.js"></script>
 </body>

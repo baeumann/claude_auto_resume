@@ -3,15 +3,21 @@
   const TAG = "[Claude Auto-Resume]";
 
   const KEYWORDS = [
-    "out of free messages", "out of messages", "reached your limit",
-    "limit reached", "message limit", "limit resets", "resets at",
-    "kostenlosen nachrichten", "kostenlose nachrichten", "nachrichtenlimit",
-    "limit erreicht", "aufgebraucht", "zurückgesetzt", "verbraucht", "erschöpft",
+    "keine kostenlosen nachrichten",
+    "kostenlosen nachrichten",
+    "kostenlose nachrichten",
+    "nachrichtenlimit",
+    "limit erreicht",
+    "aufgebraucht",
+    "zurückgesetzt",
+    "out of free messages",
+    "out of messages",
+    "reached your limit",
+    "message limit",
+    "limit resets",
+    "resets at",
   ];
-  const UPGRADE_MARKERS = [
-    "upgrade", "claude pro", "pro plan", "subscribe", "premium",
-    "jetzt upgraden", "abo", "kaufen", "unbegrenzt", "unlimited",
-  ];
+
   const MONTHS = {
     january: 0, jan: 0, february: 1, feb: 1, march: 2, mar: 2,
     april: 3, apr: 3, may: 4, june: 5, jun: 5, july: 6, jul: 6,
@@ -21,28 +27,23 @@
     juni: 5, juli: 6, oktober: 9, okt: 9, dezember: 11, dez: 11,
   };
 
-  let lastScheduled = null;
+  let lastSentKey = null;
 
   function looksLikeBanner(text) {
     if (!text) return false;
     const lower = text.toLowerCase();
-    if (UPGRADE_MARKERS.some((m) => lower.includes(m))) return false;
-    if (!KEYWORDS.some((k) => lower.includes(k))) return false;
-    return /\d{1,2}:\d{2}/.test(text);
+    if (!/\d{1,2}:\d{2}/.test(lower)) return false;
+    return KEYWORDS.some((k) => lower.includes(k));
   }
 
   function findBanner() {
+    // Check text nodes first so sibling "Upgrade" buttons don't contaminate
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     let node;
     while ((node = walker.nextNode())) {
-      const own = node.textContent.trim();
-      if (own && looksLikeBanner(own)) return own;
-      let el = node.parentElement;
-      for (let d = 0; d < 3 && el; d++) {
-        const combined = el.textContent.trim();
-        if (combined.length > 500) break;
-        if (combined !== own && looksLikeBanner(combined)) return combined;
-        el = el.parentElement;
+      const own = node.textContent.replace(/\s+/g, " ").trim();
+      if (own.length > 0 && own.length < 300 && looksLikeBanner(own)) {
+        return own;
       }
     }
     return null;
@@ -50,27 +51,31 @@
 
   function parseResetTime(text) {
     const lower = text.toLowerCase();
-    const now = new Date();
-    const tm = lower.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm|uhr)?/);
-    if (!tm) return now.getTime() + 5 * 60 * 1000;
+    const now = Date.now();
+    const tm = lower.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm|uhr)?/i);
+    if (!tm) return null;
+
     const hour = parseInt(tm[1], 10);
     const minute = parseInt(tm[2], 10);
-    let ampm = null;
-    if (tm[3] === "am" || tm[3] === "pm") ampm = tm[3];
-    else {
-      const s = lower.match(/\b(am|pm)\b/);
-      if (s) ampm = s[1];
-    }
+    const suffix = (tm[3] || "").toLowerCase();
+    let ampm = (suffix === "am" || suffix === "pm") ? suffix : null;
+
     let dayOffset = 0;
-    if (/\b(tomorrow|morgen)\b/.test(lower) && !/\bübermorgen\b/.test(lower)) dayOffset = 1;
-    else if (/\bübermorgen\b/.test(lower)) dayOffset = 2;
+    if (/\b(übermorgen)\b/.test(lower)) dayOffset = 2;
+    else if (/\b(tomorrow|morgen)\b/.test(lower)) dayOffset = 1;
 
     let month = null, day = null;
     const dm = lower.match(/(\d{1,2})\.?\s+([a-zäöüß]+)/);
-    if (dm && MONTHS[dm[2]] !== undefined) { day = parseInt(dm[1], 10); month = MONTHS[dm[2]]; }
+    if (dm && MONTHS[dm[2]] !== undefined) {
+      day = parseInt(dm[1], 10);
+      month = MONTHS[dm[2]];
+    }
     if (month === null) {
       const md = lower.match(/([a-zäöüß]+)\s+(\d{1,2})\b/);
-      if (md && MONTHS[md[1]] !== undefined) { month = MONTHS[md[1]]; day = parseInt(md[2], 10); }
+      if (md && MONTHS[md[1]] !== undefined) {
+        month = MONTHS[md[1]];
+        day = parseInt(md[2], 10);
+      }
     }
 
     let hours;
@@ -79,106 +84,120 @@
       if (ampm === "pm" && h !== 12) h += 12;
       if (ampm === "am" && h === 12) h = 0;
       hours = [h];
-    } else if (hour >= 13 || hour === 0) hours = [hour];
-    else if (hour === 12) hours = [0, 12];
-    else hours = [hour, hour + 12];
+    } else if (hour >= 13 || hour === 0) {
+      hours = [hour];
+    } else if (hour === 12) {
+      hours = [0, 12];
+    } else {
+      hours = [hour, hour + 12];
+    }
 
     const candidates = [];
     if (month !== null && day !== null) {
-      for (let y = now.getFullYear(); y <= now.getFullYear() + 1; y++) {
+      const d = new Date();
+      for (let y = d.getFullYear(); y <= d.getFullYear() + 1; y++) {
         for (const h of hours) {
-          const c = new Date(y, month, day, h, minute, 0, 0);
-          if (c.getTime() > now.getTime()) candidates.push(c.getTime());
+          const c = new Date(y, month, day, h, minute, 0, 0).getTime();
+          if (c > now) candidates.push(c);
         }
       }
     } else {
-      const baseToday = new Date(now);
-      baseToday.setDate(baseToday.getDate() + dayOffset);
-      const bases = [baseToday];
+      const base = new Date();
+      base.setDate(base.getDate() + dayOffset);
+      const bases = [new Date(base)];
       if (dayOffset === 0) {
-        const n = new Date(baseToday);
-        n.setDate(n.getDate() + 1);
-        bases.push(n);
+        const next = new Date(base);
+        next.setDate(next.getDate() + 1);
+        bases.push(next);
       }
-      for (const base of bases) {
+      for (const b of bases) {
         for (const h of hours) {
-          const c = new Date(base);
+          const c = new Date(b);
           c.setHours(h, minute, 0, 0);
-          if (c.getTime() > now.getTime()) candidates.push(c.getTime());
+          if (c.getTime() > now) candidates.push(c.getTime());
         }
       }
     }
-    if (!candidates.length) return now.getTime() + 5 * 60 * 1000;
+
+    if (!candidates.length) return null;
     candidates.sort((a, b) => a - b);
     return candidates[0];
   }
 
-  function check() {
+  function scan() {
     const banner = findBanner();
     if (!banner) return;
     const resetTimeMs = parseResetTime(banner);
-    if (resetTimeMs === lastScheduled) return;
-    lastScheduled = resetTimeMs;
-    console.log(`${TAG} Reset at ${new Date(resetTimeMs).toLocaleString()}`);
+    if (!resetTimeMs) return;
+    const key = resetTimeMs + "|" + location.href;
+    if (key === lastSentKey) return;
+    lastSentKey = key;
+    console.log(TAG, "Banner:", banner, "-> reset:", new Date(resetTimeMs).toLocaleString());
     chrome.runtime.sendMessage({
       type: "SCHEDULE_RESUME",
       resetTimeMs,
-      sourceText: banner.slice(0, 200),
+      sourceText: banner,
+      chatUrl: location.href
     });
   }
 
-  setInterval(check, 3000);
-  check();
+  let debounce = null;
+  const observer = new MutationObserver(() => {
+    if (debounce) return;
+    debounce = setTimeout(() => { debounce = null; scan(); }, 300);
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  setInterval(scan, 3000);
+  scan();
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === "RESUME_NOW") inject();
+    if (msg.type === "RESUME_NOW") injectAndSend();
   });
 
-  async function inject() {
-    const input = findChatInput();
-    const btn = findSendButton();
-    if (!input || !btn) {
-      console.warn(`${TAG} input or button not found`);
-      return;
-    }
-    const existing = (input.textContent || "").trim();
-    if (!existing) {
-      const lang = (navigator.language || "en").toLowerCase();
-      const defaultText = lang.startsWith("de") ? "weiter" : "continue";
-      const { continuationText } = await chrome.storage.local.get({
-        continuationText: defaultText,
-      });
-      setInputText(input, continuationText);
-      console.log(`${TAG} Injected: "${continuationText}"`);
-    } else {
-      console.log(`${TAG} Input already has text; sending as-is.`);
-    }
-    setTimeout(() => { btn.click(); console.log(`${TAG} Clicked send.`); }, 150);
-  }
-
-  function findChatInput() {
-    return document.querySelector(
+  async function injectAndSend() {
+    const input = document.querySelector(
       'div.ProseMirror[contenteditable="true"], ' +
       'div[contenteditable="true"][role="textbox"], ' +
       '[contenteditable="true"]'
     );
-  }
-  function findSendButton() {
-    return document.querySelector(
-      'button[aria-label="Send Message"], ' +
-      'button[aria-label="Send message"], ' +
-      'button[data-testid="send-button"], ' +
-      'button[type="submit"]'
+    if (!input) {
+      console.warn(TAG, "Chat input not found");
+      return;
+    }
+    const existing = (input.innerText || input.textContent || "").trim();
+    if (!existing) {
+      const lang = (navigator.language || "en").toLowerCase();
+      const defaultText = lang.startsWith("de") ? "weiter" : "continue";
+      const cfg = await chrome.storage.local.get({ continuationText: defaultText });
+      const text = (cfg.continuationText || defaultText).trim() || defaultText;
+      input.focus();
+      const range = document.createRange();
+      range.selectNodeContents(input);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      document.execCommand("delete", false, null);
+      document.execCommand("insertText", false, text);
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+      console.log(TAG, "Injected:", text);
+    } else {
+      console.log(TAG, "Input not empty; sending existing text as-is");
+    }
+
+    await new Promise((r) => setTimeout(r, 250));
+
+    const btn = document.querySelector(
+      'button[aria-label*="Send"], button[aria-label*="send"], button[aria-label*="Senden"], ' +
+      'button[data-testid="send-button"], button[type="submit"]'
     );
-  }
-  function setInputText(element, text) {
-    element.focus();
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    document.execCommand("delete", false, null);
-    document.execCommand("insertText", false, text);
+    if (btn && !btn.disabled) {
+      btn.click();
+      console.log(TAG, "Clicked send button");
+    } else {
+      input.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true
+      }));
+      console.log(TAG, "Sent Enter fallback");
+    }
   }
 })();
