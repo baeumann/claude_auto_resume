@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <style>
-    body { font-family: system-ui, sans-serif; width: 280px; padding: 12px; margin: 0; }
+    body { font-family: system-ui, sans-serif; width: 300px; padding: 12px; margin: 0; }
     h3 { margin: 0 0 12px; font-size: 14px; }
     .section { margin-top: 12px; }
     .label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
-    #active-status { font-size: 13px; padding: 10px; background: #f5f5f5; border-radius: 4px; line-height: 1.4; }
+    #active-status { font-size: 13px; padding: 10px; background: #f5f5f5; border-radius: 4px; line-height: 1.5; }
     #active-status.scheduled { background: #e3f2fd; color: #1565c0; }
+    #active-status.far { background: #fff3e0; color: #e65100; }
     #active-status.sent { background: #e8f5e9; color: #2e7d32; }
     #cancel-btn { display: none; margin-top: 6px; padding: 4px 10px; font-size: 11px; }
     label { display: block; font-size: 12px; color: #555; margin-bottom: 4px; }
@@ -16,6 +17,7 @@
     button { margin-top: 8px; padding: 6px 12px; cursor: pointer; }
     #save-btn { width: 100%; padding: 8px; }
     #save-status { margin-top: 6px; font-size: 11px; color: #666; min-height: 14px; }
+    .warn { font-size: 11px; margin-top: 6px; color: #e65100; }
   </style>
 </head>
 <body>

@@ -9,6 +9,12 @@
     "limit erreicht", "aufgebraucht", "zurückgesetzt", "verbraucht", "erschöpft",
   ];
 
+  // Text that belongs to the "Upgrade to Pro" overlay, not a limit banner.
+  const UPGRADE_MARKERS = [
+    "upgrade", "claude pro", "pro plan", "subscribe", "premium",
+    "jetzt upgraden", "abo", "kaufen", "unbegrenzt", "unlimited",
+  ];
+
   const MONTHS = {
     january: 0, jan: 0, february: 1, feb: 1, march: 2, mar: 2,
     april: 3, apr: 3, may: 4, june: 5, jun: 5, july: 6, jul: 6,
@@ -20,11 +26,14 @@
 
   let lastScheduled = null;
 
-  // ---- banner detection ----------------------------------------------------
+  function isUpgradeText(lower) {
+    return UPGRADE_MARKERS.some((m) => lower.includes(m));
+  }
 
   function looksLikeBanner(text) {
     if (!text) return false;
     const lower = text.toLowerCase();
+    if (isUpgradeText(lower)) return false; // ignore Pro/upgrade overlay
     if (!KEYWORDS.some((k) => lower.includes(k))) return false;
     return /\d{1,2}:\d{2}/.test(text);
   }
@@ -45,8 +54,6 @@
     }
     return null;
   }
-
-  // ---- time parsing --------------------------------------------------------
 
   function parseResetTime(text) {
     const lower = text.toLowerCase();
@@ -76,22 +83,6 @@
       if (md && MONTHS[md[1]] !== undefined) { month = MONTHS[md[1]]; day = parseInt(md[2], 10); }
     }
 
-    const bases = [];
-    if (month !== null && day !== null) {
-      const d = new Date(now.getFullYear(), month, day);
-      if (d.getTime() < now.getTime()) d.setFullYear(d.getFullYear() + 1);
-      bases.push(d);
-    } else {
-      const t = new Date(now);
-      t.setDate(t.getDate() + dayOffset);
-      bases.push(t);
-      if (dayOffset === 0) {
-        const n = new Date(t);
-        n.setDate(n.getDate() + 1);
-        bases.push(n);
-      }
-    }
-
     let hours;
     if (ampm) {
       let h = hour;
@@ -103,19 +94,37 @@
     else hours = [hour, hour + 12];
 
     const candidates = [];
-    for (const base of bases) {
-      for (const h of hours) {
-        const c = new Date(base);
-        c.setHours(h, minute, 0, 0);
-        if (c.getTime() > now.getTime()) candidates.push(c.getTime());
+
+    if (month !== null && day !== null) {
+      // Specific date: try this year, and next year only if truly past.
+      for (let y = now.getFullYear(); y <= now.getFullYear() + 1; y++) {
+        for (const h of hours) {
+          const c = new Date(y, month, day, h, minute, 0, 0);
+          if (c.getTime() > now.getTime()) candidates.push(c.getTime());
+        }
+      }
+    } else {
+      const baseToday = new Date(now);
+      baseToday.setDate(baseToday.getDate() + dayOffset);
+      const bases = [baseToday];
+      if (dayOffset === 0) {
+        const n = new Date(baseToday);
+        n.setDate(n.getDate() + 1);
+        bases.push(n);
+      }
+      for (const base of bases) {
+        for (const h of hours) {
+          const c = new Date(base);
+          c.setHours(h, minute, 0, 0);
+          if (c.getTime() > now.getTime()) candidates.push(c.getTime());
+        }
       }
     }
+
     if (!candidates.length) return now.getTime() + 5 * 60 * 1000;
     candidates.sort((a, b) => a - b);
     return candidates[0];
   }
-
-  // ---- watcher -------------------------------------------------------------
 
   function check() {
     const banner = findBanner();
@@ -134,8 +143,6 @@
   setInterval(check, 3000);
   check();
 
-  // ---- injection -----------------------------------------------------------
-
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg.type === "RESUME_NOW") inject();
   });
@@ -148,12 +155,8 @@
       return;
     }
 
-    const existing = getInputText(input).trim();
-    if (existing) {
-      // User already has text in the box — send it untouched.
-      console.log(`${TAG} Input already contains text; sending as-is.`);
-    } else {
-      // Empty input — inject the configured continuation message.
+    const existing = (input.textContent || "").trim();
+    if (!existing) {
       const lang = (navigator.language || "en").toLowerCase();
       const defaultText = lang.startsWith("de") ? "weiter" : "continue";
       const { continuationText } = await chrome.storage.local.get({
@@ -161,16 +164,14 @@
       });
       setInputText(input, continuationText);
       console.log(`${TAG} Injected: "${continuationText}"`);
+    } else {
+      console.log(`${TAG} Input already has text; sending as-is.`);
     }
 
     setTimeout(() => {
       btn.click();
       console.log(`${TAG} Clicked send.`);
     }, 150);
-  }
-
-  function getInputText(element) {
-    return element.textContent || "";
   }
 
   function findChatInput() {
